@@ -37,6 +37,19 @@ jobs:
       - name: Bundle Qt into the app
         run: macdeployqt build/install/NotepadNext.app
 
+      - name: Check Qt is bundled
+        run: test -d build/install/NotepadNext.app/Contents/Frameworks/QtCore.framework
+
+      # macdeployqt rewrites library load paths inside the bundle after it was
+      # signed, which leaves the seal pointing at resources that no longer match
+      # ("code has no resources but signature indicates they must be present").
+      # Re-sign ad-hoc, the minimum an arm64 binary needs in order to run at all.
+      - name: Re-sign ad-hoc
+        run: codesign --force --deep --sign - build/install/NotepadNext.app
+
+      - name: Check the signature
+        run: codesign --verify --deep --strict --verbose=2 build/install/NotepadNext.app
+
       # Not using the project's own dmg target: it names the volume after the
       # build path, so the mounted volume shows the builder's home directory.
       - name: Package the dmg
@@ -47,11 +60,6 @@ jobs:
           cp -R build/install/NotepadNext.app stage/
           ln -s /Applications stage/Applications
           hdiutil create -volname "Notepad Next" -srcfolder stage -ov -format UDZO "$NAME"
-
-      - name: Check the bundle is self-contained and signed
-        run: |
-          codesign --verify --deep --strict build/install/NotepadNext.app
-          test -d build/install/NotepadNext.app/Contents/Frameworks/QtCore.framework
 
       # The workflow stops at the artifact on purpose. Releases are created by
       # hand, so nothing gets published without someone clicking Publish.
