@@ -11,8 +11,6 @@ on:
 jobs:
   macos:
     runs-on: macos-latest
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout Repository
@@ -53,19 +51,10 @@ jobs:
           codesign --verify --deep --strict build/install/NotepadNext.app
           test -d build/install/NotepadNext.app/Contents/Frameworks/QtCore.framework
 
+      # The workflow stops at the artifact on purpose. Releases are created by
+      # hand, so nothing gets published without someone clicking Publish.
       - name: Upload the dmg as a build artifact
         uses: actions/upload-artifact@v7
         with:
           name: NotepadNext-darkmode-macOS-arm64
           path: ${{ env.DMG_NAME }}
-
-      - name: Draft the release
-        if: startsWith(github.ref, 'refs/tags/dark-v')
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --title "$GITHUB_REF_NAME" \
-            --draft \
-            --notes-file .github/RELEASE_NOTES_DARKMODE.md
-          gh release upload "$GITHUB_REF_NAME" "$DMG_NAME"
