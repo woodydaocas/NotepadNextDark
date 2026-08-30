@@ -16,10 +16,12 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v7
 
+      # Not 6.5: its QtGui still declares a dependency on Apple's AGL framework,
+      # which current macOS SDKs no longer ship, so the link fails on the runner.
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.5'
+          version: '6.10'
           modules: 'qt5compat'
           cache: true
 
