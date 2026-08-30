@@ -1,0 +1,71 @@
+# This workflow belongs to this fork only. Upstream's build.yml is left untouched
+# so the dark mode branch stays offerable as a pull request.
+name: Fork release (macOS)
+
+on:
+  push:
+    tags:
+      - 'dark-v*'
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.5'
+          modules: 'qt5compat'
+          cache: true
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Stage the app bundle
+        run: cmake --build build --target install_local --parallel
+
+      - name: Bundle Qt into the app
+        run: macdeployqt build/install/NotepadNext.app
+
+      # Not using the project's own dmg target: it names the volume after the
+      # build path, so the mounted volume shows the builder's home directory.
+      - name: Package the dmg
+        run: |
+          NAME="NotepadNext-darkmode-${GITHUB_REF_NAME:-manual}-arm64.dmg"
+          echo "DMG_NAME=$NAME" >> "$GITHUB_ENV"
+          mkdir -p stage
+          cp -R build/install/NotepadNext.app stage/
+          ln -s /Applications stage/Applications
+          hdiutil create -volname "Notepad Next" -srcfolder stage -ov -format UDZO "$NAME"
+
+      - name: Check the bundle is self-contained and signed
+        run: |
+          codesign --verify --deep --strict build/install/NotepadNext.app
+          test -d build/install/NotepadNext.app/Contents/Frameworks/QtCore.framework
+
+      - name: Upload the dmg as a build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: NotepadNext-darkmode-macOS-arm64
+          path: ${{ env.DMG_NAME }}
+
+      - name: Draft the release
+        if: startsWith(github.ref, 'refs/tags/dark-v')
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --draft \
+            --notes-file .github/RELEASE_NOTES_DARKMODE.md
+          gh release upload "$GITHUB_REF_NAME" "$DMG_NAME"
